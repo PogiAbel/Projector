@@ -13,3 +13,5 @@ data/
 /runtime
 *.log
 /bin/
+/data*/
+__pycache__/

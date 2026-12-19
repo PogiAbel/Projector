@@ -40,8 +40,14 @@
     <string name="blank_at_end_of_song">Leer nach dem letzten Vers</string>
     <string name="advanced_options">Fortgeschrittene Optionen</string>
     <string name="share_on_network">Im Netzwerk teilen</string>
+    <string name="share_on_network_addresses">Verbindung von einem anderen Gerät mit:\n%1$s</string>
+    <string name="share_on_network_no_lan_ip">Keine LAN-Adresse sichtbar. Im Hotspot kann das andere Gerät 192.168.43.1:%1$d oder 172.20.10.1:%1$d versuchen</string>
     <string name="no_connections">Es gibt keine geteilten Verbindungen</string>
     <string name="select_one_below">Wählen Sie einen der folgenden aus:</string>
+    <string name="searching_shared">Suche nach geteilten Verbindungen…</string>
+    <string name="enter_ip_address">IP-Adresse</string>
+    <string name="connect">Verbinden</string>
+    <string name="invalid_ip_address">Geben Sie eine gültige IPv4-Adresse ein</string>
     <string name="connect_to_shared">Verbinden mit geteilt</string>
     <string name="connection_successfully_wait_">Verbindung erfolgreich! Warten Sie auf eingehende Texte</string>
     <string name="similar">Änlich</string>
@@ -57,6 +63,10 @@
     <string name="language_of_the_song">Sprache des Liedes</string>
     <string name="successfully_uploaded">Erfolgreich hochgeladen!</string>
     <string name="upload_failed">Hochladen fehlgeschlagen</string>
+    <string name="upload_needs_sign_in_message">Melden Sie sich an, um Lieder auf den Server hochzuladen.</string>
+    <string name="upload_session_expired_message">Ihre Sitzung ist abgelaufen. Melden Sie sich erneut an und versuchen Sie den Upload erneut.</string>
+    <string name="upload_open_login">Anmelden</string>
+    <string name="upload_network_or_server_message">Upload nicht möglich. Prüfen Sie die Verbindung und versuchen Sie es erneut.</string>
     <string name="suggest_edits">Änderungen vorschlagen</string>
     <string name="short_description_of_the_suggestion">Kurze Beschreibung des Vorschlags</string>
     <string name="submit">Absenden</string>
@@ -134,6 +144,7 @@
     <string name="try_again_later">Versuchen Sie es später noch einmal</string>
     <string name="password_or_email_incorrect">Passwort oder E-Mail falsch</string>
     <string name="create_account">Konto anlegen</string>
+    <string name="delete_account">Konto löschen</string>
     <string name="upload_song">Lied hochladen</string>
     <string name="Couldnt_get_selected_language">Ausgewählte Sprache konnte nicht abgerufen werden!</string>
     <string name="Are_you_sure_you_want_to_delete">Möchten Sie wirklich löschen?</string>

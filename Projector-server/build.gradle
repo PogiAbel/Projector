@@ -50,6 +50,7 @@ dependencies {
 
     // testImplementation("junit:junit")
     testImplementation group: 'org.springframework.boot', name: 'spring-boot-starter-test', version: '2.7.3'
+    testImplementation 'org.springframework.security:spring-security-test'
     testImplementation group: 'org.hsqldb', name: 'hsqldb', version: '2.3.1'
     testImplementation group: 'junit', name: 'junit', version: '4.13.2'
 
@@ -64,6 +65,10 @@ dependencies {
     // OpenAPI & Swagger AutoDocs
     // Source: https://www.baeldung.com/spring-rest-openapi-documentation
     implementation 'org.springdoc:springdoc-openapi-ui:1.6.4'
+
+    // Distributed lock for @Scheduled jobs (multi-instance)
+    implementation 'net.javacrumbs.shedlock:shedlock-spring:5.16.0'
+    implementation 'net.javacrumbs.shedlock:shedlock-provider-jdbc-template:5.16.0'
 }
 
 sourceSets {

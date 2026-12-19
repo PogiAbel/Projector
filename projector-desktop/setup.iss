@@ -1,7 +1,7 @@
 [Setup]
 AppName=Projector
 AppId=Projector_3
-AppVersion=3.7.2
+AppVersion=3.7.10
 AppVerName=Projector
 AppPublisher=SongPraise.com
 AppPublisherURL=https://www.songpraise.com/#/desktop-app
@@ -24,9 +24,12 @@ Source: ".\build\jpackage\Projector\Projector.ico"; DestDir: "{app}\."
 Source: ".\build\jpackage\Projector\app\.jpackage.xml"; DestDir: "{app}\app"
 Source: ".\build\jpackage\Projector\app\commons-logging-1.3.5.jar"; DestDir: "{app}\app"
 Source: ".\build\jpackage\Projector\app\converter-gson-2.3.0.jar"; DestDir: "{app}\app"
+Source: ".\build\jpackage\Projector\app\core-3.5.3.jar"; DestDir: "{app}\app"
 Source: ".\build\jpackage\Projector\app\fontbox-3.0.6.jar"; DestDir: "{app}\app"
 Source: ".\build\jpackage\Projector\app\gson-2.8.6.jar"; DestDir: "{app}\app"
 Source: ".\build\jpackage\Projector\app\h2-1.4.193.jar"; DestDir: "{app}\app"
+Source: ".\build\jpackage\Projector\app\jackson-annotations-2.13.5.jar"; DestDir: "{app}\app"
+Source: ".\build\jpackage\Projector\app\jai-imageio-core-1.4.0.jar"; DestDir: "{app}\app"
 Source: ".\build\jpackage\Projector\app\javafx-base-19-win.jar"; DestDir: "{app}\app"
 Source: ".\build\jpackage\Projector\app\javafx-base-19.jar"; DestDir: "{app}\app"
 Source: ".\build\jpackage\Projector\app\javafx-controls-19-win.jar"; DestDir: "{app}\app"
@@ -38,6 +41,8 @@ Source: ".\build\jpackage\Projector\app\javafx-media-19-win.jar"; DestDir: "{app
 Source: ".\build\jpackage\Projector\app\javafx-media-19.jar"; DestDir: "{app}\app"
 Source: ".\build\jpackage\Projector\app\javafx-swing-19-win.jar"; DestDir: "{app}\app"
 Source: ".\build\jpackage\Projector\app\javafx-web-19-win.jar"; DestDir: "{app}\app"
+Source: ".\build\jpackage\Projector\app\javase-3.5.3.jar"; DestDir: "{app}\app"
+Source: ".\build\jpackage\Projector\app\jcommander-1.82.jar"; DestDir: "{app}\app"
 Source: ".\build\jpackage\Projector\app\jna-5.15.0.jar"; DestDir: "{app}\app"
 Source: ".\build\jpackage\Projector\app\jna-platform-5.15.0.jar"; DestDir: "{app}\app"
 Source: ".\build\jpackage\Projector\app\jnativehook-2.1.0.jar"; DestDir: "{app}\app"
@@ -60,7 +65,6 @@ Source: ".\build\jpackage\Projector\app\slf4j-api-1.7.25.jar"; DestDir: "{app}\a
 Source: ".\build\jpackage\Projector\app\sqlite-jdbc-3.39.3.0.jar"; DestDir: "{app}\app"
 Source: ".\build\jpackage\Projector\runtime\release"; DestDir: "{app}\runtime"
 Source: ".\build\jpackage\Projector\runtime\bin\api-ms-win-core-console-l1-1-0.dll"; DestDir: "{app}\runtime\bin"
-Source: ".\build\jpackage\Projector\runtime\bin\api-ms-win-core-console-l1-2-0.dll"; DestDir: "{app}\runtime\bin"
 Source: ".\build\jpackage\Projector\runtime\bin\api-ms-win-core-datetime-l1-1-0.dll"; DestDir: "{app}\runtime\bin"
 Source: ".\build\jpackage\Projector\runtime\bin\api-ms-win-core-debug-l1-1-0.dll"; DestDir: "{app}\runtime\bin"
 Source: ".\build\jpackage\Projector\runtime\bin\api-ms-win-core-errorhandling-l1-1-0.dll"; DestDir: "{app}\runtime\bin"
@@ -127,6 +131,7 @@ Source: ".\build\jpackage\Projector\runtime\bin\rmiregistry.exe"; DestDir: "{app
 Source: ".\build\jpackage\Projector\runtime\bin\splashscreen.dll"; DestDir: "{app}\runtime\bin"
 Source: ".\build\jpackage\Projector\runtime\bin\ucrtbase.dll"; DestDir: "{app}\runtime\bin"
 Source: ".\build\jpackage\Projector\runtime\bin\vcruntime140.dll"; DestDir: "{app}\runtime\bin"
+Source: ".\build\jpackage\Projector\runtime\bin\vcruntime140_1.dll"; DestDir: "{app}\runtime\bin"
 Source: ".\build\jpackage\Projector\runtime\bin\verify.dll"; DestDir: "{app}\runtime\bin"
 Source: ".\build\jpackage\Projector\runtime\bin\zip.dll"; DestDir: "{app}\runtime\bin"
 Source: ".\build\jpackage\Projector\runtime\bin\server\jvm.dll"; DestDir: "{app}\runtime\bin\server"
@@ -150,6 +155,7 @@ Source: ".\build\jpackage\Projector\runtime\legal\java.base\cldr.md"; DestDir: "
 Source: ".\build\jpackage\Projector\runtime\legal\java.base\icu.md"; DestDir: "{app}\runtime\legal\java.base"
 Source: ".\build\jpackage\Projector\runtime\legal\java.base\LICENSE"; DestDir: "{app}\runtime\legal\java.base"
 Source: ".\build\jpackage\Projector\runtime\legal\java.base\public_suffix.md"; DestDir: "{app}\runtime\legal\java.base"
+Source: ".\build\jpackage\Projector\runtime\legal\java.base\siphash.md"; DestDir: "{app}\runtime\legal\java.base"
 Source: ".\build\jpackage\Projector\runtime\legal\java.base\unicode.md"; DestDir: "{app}\runtime\legal\java.base"
 Source: ".\build\jpackage\Projector\runtime\legal\java.base\wepoll.md"; DestDir: "{app}\runtime\legal\java.base"
 Source: ".\build\jpackage\Projector\runtime\legal\java.base\zlib.md"; DestDir: "{app}\runtime\legal\java.base"

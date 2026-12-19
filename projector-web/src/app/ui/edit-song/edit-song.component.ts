@@ -1,20 +1,24 @@
-import { Component, Input, OnInit, ChangeDetectorRef } from '@angular/core';
-import { Song, SongService, SongVerseDTO, SongVerseUI, SectionType } from '../../services/song-service.service';
-import { FormBuilder, FormControl, FormGroup, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
-import { LanguageDataService } from "../../services/language-data.service";
-import { NewLanguageComponent } from "../new-language/new-language.component";
-import { MatDialog, MatIconRegistry, MatSnackBar } from "@angular/material";
-import { DomSanitizer, SafeResourceUrl } from "@angular/platform-browser";
-import { SubmitOrPublish, replace, valueRefactorable } from "../new-song/new-song.component";
-import { AuthenticateComponent } from "../authenticate/authenticate.component";
-import { CdkDragDrop, moveItemInArray, copyArrayItem } from '@angular/cdk/drag-drop';
-import { AuthService } from '../../services/auth.service';
-import { addNewVerse_, calculateOrder_, validateWordsAndSave } from '../../util/song.utils';
-import { Language } from '../../models/language';
-import { debounceTime } from 'rxjs/operators';
-import { SongWordValidationService } from '../../services/song-word-validation.service';
-import { normalizeForPersistence } from '../../util/unicode-text-normalizer';
+import {ChangeDetectorRef, Component, Input, OnInit} from '@angular/core';
+import {SectionType, Song, SongService, SongVerseDTO, SongVerseUI} from '../../services/song-service.service';
+import {FormBuilder, FormControl, FormGroup, Validators} from '@angular/forms';
+import {Router} from '@angular/router';
+import {LanguageDataService} from "../../services/language-data.service";
+import {
+  openNewLanguageDialog as presentNewLanguageDialog,
+  selectLanguageFromList
+} from "../../util/language-dialog.util";
+import {MatDialog, MatIconRegistry, MatSnackBar} from "@angular/material";
+import {DomSanitizer, SafeResourceUrl} from "@angular/platform-browser";
+import {replace, SubmitOrPublish, valueRefactorable} from "../new-song/new-song.component";
+import {CdkDragDrop, copyArrayItem, moveItemInArray} from '@angular/cdk/drag-drop';
+import {AuthService} from '../../services/auth.service';
+import {addNewVerse_, calculateOrder_, validateWordsAndSave} from '../../util/song.utils';
+import {Language} from '../../models/language';
+import {debounceTime} from 'rxjs/operators';
+import {SongWordValidationService} from '../../services/song-word-validation.service';
+import {normalizeForPersistence} from '../../util/unicode-text-normalizer';
+import {extractYouTubeVideoId, getYouTubeUrlProblem} from '../../util/youtube.util';
+import {generalError} from '../../util/error-util';
 
 @Component({
   selector: 'app-edit-song',
@@ -25,6 +29,7 @@ export class EditSongComponent implements OnInit {
   form: FormGroup;
   formErrors = {
     'title': '',
+    'youtubeUrl': '',
     'verseOrder': ''
   };
 
@@ -32,6 +37,7 @@ export class EditSongComponent implements OnInit {
     'title': {
       'required': 'Required field',
     },
+    'youtubeUrl': {},
     'verseOrder': {}
   };
   verses: SongVerseUI[];
@@ -217,19 +223,17 @@ export class EditSongComponent implements OnInit {
     return chip.name;
   }
 
-  loadLanguage(selectLast: boolean) {
+  loadLanguage(selectLast: boolean, selectUuid?: string) {
     this.languageDataService.getAll().subscribe(
       (languages) => {
         this.languages = languages;
-        if (selectLast) {
-          this.selectedLanguage = this.languages[this.languages.length - 1];
-        } else {
-          for (const language of this.languages) {
-            if (language.uuid === this.song.languageDTO.uuid) {
-              this.selectedLanguage = language;
-              break;
-            }
-          }
+        const selected = selectLanguageFromList(languages, {
+          selectUuid,
+          selectLast: !selectUuid && selectLast,
+          fallbackUuid: !selectUuid && !selectLast ? this.song.languageDTO.uuid : undefined,
+        });
+        if (selected) {
+          this.selectedLanguage = selected;
         }
         this.originalLanguage = this.selectedLanguage;
       }
@@ -246,14 +250,9 @@ export class EditSongComponent implements OnInit {
         this.router.navigate(['/songs']);
       },
       (err) => {
-        if (err.status === 405) {
-          this.openAuthenticateDialog();
-        } else {
-          console.log(err);
-          this.snackBar.open(err._body, 'Close', {
-            duration: 5000
-          })
-        }
+        // After server restart the browser still looks logged in (localStorage),
+        // but the session cookie is dead → 401. Re-auth and retry.
+        generalError(this.onApplyLanguageButtonClick, this, err, this.dialog, this.snackBar);
       }
     );
   }
@@ -268,7 +267,10 @@ export class EditSongComponent implements OnInit {
         Validators.required,
       ]],
       'youtubeUrl': [this.youtubeUrl, [
-        Validators.maxLength(52),
+        (control: FormControl) => {
+          const youtubeUrlProblem = getYouTubeUrlProblem(control.value);
+          return youtubeUrlProblem ? { youtubeUrlInvalid: youtubeUrlProblem } : null;
+        }
       ]],
       'verseOrder': [this.song.verseOrder, []],
       'author': [this.song.author, []],
@@ -408,6 +410,10 @@ export class EditSongComponent implements OnInit {
         const control = form.get(field);
 
         if (control && control.dirty && !control.valid) {
+          if (field === 'youtubeUrl' && control.errors.youtubeUrlInvalid) {
+            this.formErrors[field] = control.errors.youtubeUrlInvalid;
+            continue;
+          }
           const messages = this.validationMessages[field];
           for (const key in control.errors) {
             if (control.errors.hasOwnProperty(key)) {
@@ -441,26 +447,13 @@ export class EditSongComponent implements OnInit {
         i = i + 1;
       }
     }
-    let url = formValue.youtubeUrl;
     this.song.youtubeUrl = null;
-    if (url) {
-      let youtubeUrl = url.replace("https://www.youtube.com/watch?v=", "");
-      youtubeUrl = youtubeUrl.replace("https://www.youtube.com/embed/", "");
-      youtubeUrl = youtubeUrl.replace("https://youtu.be/", "");
-      if (youtubeUrl.length < 21 && youtubeUrl.length > 9) {
-        this.song.youtubeUrl = youtubeUrl;
-      }
+    const youtubeId = extractYouTubeVideoId(formValue.youtubeUrl);
+    if (youtubeId) {
+      this.song.youtubeUrl = youtubeId;
     }
     this.setVerseOrderListFromSectionOrder();
     this.validateAndUpdateSong();
-  }
-
-  private isAdmin(): Boolean {
-    const user = this.auth.getUser();
-    if (user == null) {
-      return false;
-    }
-    return user.isAdmin();
   }
 
   private validateAndUpdateSong() {
@@ -471,8 +464,7 @@ export class EditSongComponent implements OnInit {
       snackBar: this.snackBar,
       language: this.selectedLanguage,
       publish: this.publish,
-      onSave: () => this.updateSong(),
-      isAdmin: !!this.isAdmin()
+      onSave: () => this.updateSong()
     });
   }
 
@@ -489,12 +481,9 @@ export class EditSongComponent implements OnInit {
   }
 
   openNewLanguageDialog(): void {
-    const dialogRef = this.dialog.open(NewLanguageComponent);
-    dialogRef.afterClosed().subscribe((result) => {
-      if (result === 'ok') {
-        this.loadLanguage(true);
-      }
-    });
+    presentNewLanguageDialog(this.dialog, this.snackBar, (selectLast, selectUuid) =>
+      this.loadLanguage(selectLast, selectUuid)
+    );
   }
 
   editorTypeChange() {
@@ -682,15 +671,10 @@ export class EditSongComponent implements OnInit {
   }
 
   calculateUrlId() {
-    let youtubeUrl = this.form.value.youtubeUrl.replace("https://www.youtube.com/watch?v=", "");
-    youtubeUrl = youtubeUrl.replace("https://www.youtube.com/embed/", "");
-    youtubeUrl = youtubeUrl.replace("https://youtu.be/", "");
-    let indexOf = youtubeUrl.indexOf('?');
-    if (indexOf >= 0) {
-      youtubeUrl = youtubeUrl.substring(0, indexOf);
-    }
-    if (youtubeUrl.length < 21 && youtubeUrl.length > 9) {
-      this.safeUrl = this.sanitizer.bypassSecurityTrustResourceUrl("https://www.youtube.com/embed/" + youtubeUrl);
+    const youtubeUrl = this.form && this.form.value ? this.form.value.youtubeUrl : null;
+    const youtubeId = extractYouTubeVideoId(youtubeUrl);
+    if (youtubeId) {
+      this.safeUrl = this.sanitizer.bypassSecurityTrustResourceUrl("https://www.youtube.com/embed/" + youtubeId);
     } else {
       this.safeUrl = null;
     }
@@ -704,28 +688,10 @@ export class EditSongComponent implements OnInit {
         window.location.reload();
       },
       (err) => {
-        if (err.status === 405) {
-          this.openAuthenticateDialog();
-        } else {
-          console.log(err);
-        }
+        // 401 after server restart (UI still has localStorage user) or legacy 405.
+        generalError(this.updateSong, this, err, this.dialog, this.snackBar);
       }
     );
-  }
-
-  private openAuthenticateDialog() {
-    let user = JSON.parse(localStorage.getItem('currentUser'));
-    const dialogRef = this.dialog.open(AuthenticateComponent, {
-      data: {
-        email: user.email
-      }
-    });
-
-    dialogRef.afterClosed().subscribe((result) => {
-      if (result === 'ok') {
-        this.updateSong();
-      }
-    });
   }
 
   private addVerses() {

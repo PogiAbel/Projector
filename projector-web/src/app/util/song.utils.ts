@@ -3,6 +3,7 @@ import { SectionType, Song, SongVerseUI } from "../services/song-service.service
 import { SongWordValidationService } from "../services/song-word-validation.service";
 import { MatDialog, MatSnackBar } from "@angular/material";
 import { Language } from "../models/language";
+import { SongWordValidationResult } from "../models/songWordValidationResult";
 import { SongWordValidationDialogComponent } from "../ui/song-word-validation-dialog/song-word-validation-dialog.component";
 import { ConfirmActionDialogComponent } from "../ui/confirm-action-dialog/confirm-action-dialog.component";
 import { isSongPublic } from './song-public.util';
@@ -68,26 +69,65 @@ export interface WordValidationConfig {
   language: Language;
   publish: boolean;
   onSave: () => void;
-  isAdmin?: boolean;
+}
+
+function formatPercent(ratio: number | undefined): string {
+  const safeRatio = ratio || 0;
+  return `${Math.round(safeRatio * 100)}%`;
+}
+
+function maybeConfirmMixedLanguageWarning(
+  validationResult: SongWordValidationResult,
+  dialog: MatDialog,
+  proceed: () => void
+): void {
+  if (!validationResult || !validationResult.hasMixedLanguageWarning) {
+    proceed();
+    return;
+  }
+
+  const foreignWordCount = validationResult.foreignWordCount || 0;
+  const totalReviewedWordCount = validationResult.totalReviewedWordCount || 0;
+  const foreignWordRatio = validationResult.foreignWordRatio || 0;
+  const foreignLanguages = validationResult.foreignLanguages || [];
+  const languageLabel = foreignLanguages.length > 0
+    ? ` Detected foreign languages: ${foreignLanguages.join(', ')}.`
+    : '';
+
+  const confirmDialogRef = dialog.open(ConfirmActionDialogComponent, {
+    width: '560px',
+    data: {
+      title: 'Mixed-Language Warning',
+      message: `This song contains many foreign-language words (${foreignWordCount}/${totalReviewedWordCount}, ${formatPercent(foreignWordRatio)}). A small amount is okay, but heavy language mixing should be avoided.${languageLabel} Do you want to continue anyway?`,
+      confirmText: 'Continue',
+      cancelText: 'Cancel'
+    }
+  });
+
+  confirmDialogRef.afterClosed().subscribe(confirmed => {
+    if (confirmed) {
+      proceed();
+    }
+  });
 }
 
 export function validateWordsAndSave(config: WordValidationConfig): void {
-  const { song, validationService, dialog, snackBar, language, publish, onSave, isAdmin } = config;
-
-  // Skip validation if user is not an admin
-  if (!isAdmin) {
-    onSave();
-    return;
-  }
+  const { song, validationService, dialog, snackBar, language, publish, onSave } = config;
 
   // Check if song is currently public (before validation)
   const wasPublic = isSongPublic(song);
 
   validationService.validateWords(song).subscribe(
     (validationResult) => {
+      const hasBlockingIssues =
+        typeof validationResult.hasBlockingIssues === 'boolean'
+          ? validationResult.hasBlockingIssues
+          : ((validationResult.bannedWords && validationResult.bannedWords.length > 0) ||
+              (validationResult.rejectedWords && validationResult.rejectedWords.length > 0));
+
       if (validationResult.hasIssues) {
         // If song is already public and user is trying to publish, just ask for confirmation
-        if (publish && wasPublic) {
+        if (publish && wasPublic && !hasBlockingIssues) {
           const confirmDialogRef = dialog.open(ConfirmActionDialogComponent, {
             width: '500px',
             data: {
@@ -110,7 +150,10 @@ export function validateWordsAndSave(config: WordValidationConfig): void {
 
         // Show informative message when trying to publish
         if (publish) {
-          snackBar.open('Please review and resolve word issues before publishing. Opening validation dialog...', 'Close', {
+          const publishMessage = hasBlockingIssues
+            ? 'Please review and resolve banned or rejected word issues before publishing. Opening validation dialog...'
+            : 'Unreviewed words were found. You can still publish, or review them first. Opening validation dialog...';
+          snackBar.open(publishMessage, 'Close', {
             duration: 4000
           });
         }
@@ -122,15 +165,15 @@ export function validateWordsAndSave(config: WordValidationConfig): void {
 
         dialogRef.afterClosed().subscribe(result => {
           if (result && result.proceed) {
-            // User wants to proceed with issues - save as non-public
-            song.uploaded = false;
-            onSave();
+            // Keep publish intent when only unreviewed words remain; otherwise fall back to draft.
+            song.uploaded = result.saveAsDraft ? false : publish;
+            maybeConfirmMixedLanguageWarning(validationResult, dialog, onSave);
           }
           // If user cancelled, do nothing
         });
       } else {
         // No issues, proceed with save
-        onSave();
+        maybeConfirmMixedLanguageWarning(validationResult, dialog, onSave);
       }
     },
     (err) => {

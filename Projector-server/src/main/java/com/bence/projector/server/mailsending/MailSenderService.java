@@ -1,19 +1,24 @@
 package com.bence.projector.server.mailsending;
 
+import com.bence.projector.common.dto.SongWordValidationResult;
 import com.bence.projector.server.backend.model.Language;
 import com.bence.projector.server.backend.model.NotificationByLanguage;
 import com.bence.projector.server.backend.model.NotificationStatus;
 import com.bence.projector.server.backend.model.NotificationType;
 import com.bence.projector.server.backend.model.Role;
+import com.bence.projector.server.backend.model.SongLink;
 import com.bence.projector.server.backend.model.Song;
 import com.bence.projector.server.backend.model.SongVerse;
 import com.bence.projector.server.backend.model.Suggestion;
 import com.bence.projector.server.backend.model.User;
 import com.bence.projector.server.backend.model.UserProperties;
 import com.bence.projector.server.backend.repository.NotificationStatusRepository;
+import com.bence.projector.server.backend.repository.SongRepository;
 import com.bence.projector.server.backend.service.LanguageService;
 import com.bence.projector.server.backend.service.NotificationByLanguageService;
+import com.bence.projector.server.backend.service.SongLinkService;
 import com.bence.projector.server.backend.service.SongService;
+import com.bence.projector.server.backend.service.SongWordValidationService;
 import com.bence.projector.server.backend.service.UserPropertiesService;
 import com.bence.projector.server.backend.service.UserService;
 import com.bence.projector.server.utils.AppProperties;
@@ -45,11 +50,16 @@ import static com.bence.projector.server.api.resources.PasswordController.TOKEN_
 
 @Component
 public class MailSenderService {
+
+    private static final int VERSION_GROUP_LINK_DELAY_MS = 24 * 60 * 60 * 1000;
+
     @Qualifier("javaMailSender")
     @Autowired
     private JavaMailSender sender;
     @Autowired
     private SongService songService;
+    @Autowired
+    private SongWordValidationService songWordValidationService;
     @Autowired
     private UserService userService;
     @Autowired
@@ -60,6 +70,14 @@ public class MailSenderService {
     private UserPropertiesService userPropertiesService;
     @Autowired
     private NotificationStatusRepository notificationStatusRepository;
+    @Autowired
+    private SongLinkService songLinkService;
+    @Autowired
+    private SongRepository songRepository;
+
+    private final Object versionGroupLinkQueueLock = new Object();
+    private final List<String> pendingVersionGroupLinkUuids = new ArrayList<>();
+    private volatile Date versionGroupLinksLastSentDate = new Date(0);
 
     public void sendEmailSuggestionToUser(Suggestion suggestion, User user) {
         try {
@@ -108,6 +126,127 @@ public class MailSenderService {
                 tryToSend(language, reviewer);
             }
         }
+        tryToSendPendingVersionGroupLinks();
+    }
+
+    /**
+     * Queues a version-group link notification for admins; email is sent in batches from
+     * {@link #tryToSendAllPrevious()} when the delay has elapsed since the last send.
+     */
+    public void enqueueEmailVersionGroupLinkForAdmins(SongLink songLink) {
+        if (songLink == null || songLink.getUuid() == null) {
+            return;
+        }
+        synchronized (versionGroupLinkQueueLock) {
+            if (!pendingVersionGroupLinkUuids.contains(songLink.getUuid())) {
+                pendingVersionGroupLinkUuids.add(songLink.getUuid());
+            }
+        }
+    }
+
+    private void tryToSendPendingVersionGroupLinks() {
+        Date now = new Date();
+        List<String> snapshot;
+        synchronized (versionGroupLinkQueueLock) {
+            if (pendingVersionGroupLinkUuids.isEmpty()) {
+                return;
+            }
+            if (now.getTime() - VERSION_GROUP_LINK_DELAY_MS <= versionGroupLinksLastSentDate.getTime()) {
+                return;
+            }
+            snapshot = new ArrayList<>(pendingVersionGroupLinkUuids);
+            pendingVersionGroupLinkUuids.clear();
+            versionGroupLinksLastSentDate = now;
+        }
+        List<SongLink> links = new ArrayList<>(snapshot.size());
+        for (String uuid : snapshot) {
+            SongLink link = songLinkService.findOneByUuid(uuid);
+            if (link != null) {
+                links.add(link);
+            }
+        }
+        if (links.isEmpty()) {
+            return;
+        }
+        sendVersionGroupLinksToAdminsInThread(links);
+        saveVersionGroupLinkBatchNotification();
+    }
+
+    private void saveVersionGroupLinkBatchNotification() {
+        NotificationStatus notificationStatus = new NotificationStatus();
+        notificationStatus.setNotificationType(NotificationType.VERSION_GROUP_LINK);
+        notificationStatus.setDate(new Date());
+        notificationStatusRepository.save(notificationStatus);
+    }
+
+    private void sendVersionGroupLinksToAdminsInThread(List<SongLink> links) {
+        List<SongLink> linkList = new ArrayList<>(links.size());
+        linkList.addAll(links);
+        List<User> admins = userService.findAllAdmins();
+        Thread thread = new Thread(() -> {
+            for (User admin : admins) {
+                sendVersionGroupLinksEmail(linkList, admin);
+            }
+        });
+        thread.start();
+    }
+
+    private void sendVersionGroupLinksEmail(List<SongLink> links, User admin) {
+        try {
+            if (!AppProperties.getInstance().isProduction()) {
+                return;
+            }
+            final String freemarkerName = FreemarkerConfiguration.NEW_SONG_LINK + ".ftl";
+            freemarker.template.Configuration config = ConfigurationUtil.getConfiguration();
+            config.setDefaultEncoding("UTF-8");
+            MimeMessage message = sender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true);
+            helper.setTo(new InternetAddress(admin.getEmail()));
+            helper.setFrom(getNoReplyInternetAddress());
+            String subject;
+            if (links.size() > 1) {
+                subject = "Új verzió összekötések (" + links.size() + ")";
+            } else {
+                subject = "Új verzió összekötés";
+            }
+            helper.setSubject(subject);
+
+            Template template = config.getTemplate(freemarkerName);
+
+            StringWriter writer = new StringWriter();
+            Map<String, Object> model = createPatternForSongLinks(links);
+            template.process(model, writer);
+
+            helper.getMimeMessage().setContent(writer.toString(), "text/html;charset=utf-8");
+            sender.send(message);
+        } catch (MessagingException | IOException | TemplateException e) {
+            e.printStackTrace();
+        }
+    }
+
+    private Map<String, Object> createPatternForSongLinks(List<SongLink> links) {
+        Map<String, Object> data = new HashMap<>();
+        List<SongLinkRow> rows = new ArrayList<>(links.size());
+        for (SongLink songLink : links) {
+            rows.add(createSongLinkRow(songLink));
+        }
+        data.put("songLinkRows", rows);
+        data.put("baseUrl", AppProperties.getInstance().baseUrl());
+        return data;
+    }
+
+    private SongLinkRow createSongLinkRow(SongLink songLink) {
+        SongLinkRow row = new SongLinkRow();
+        row.setId(songLink.getUuid());
+        String createdByEmail = songLink.getCreatedByEmail();
+        row.setEmail(createdByEmail != null ? createdByEmail : "");
+        Song song1 = songLink.getSong1(songRepository);
+        Song song2 = songLink.getSong2(songRepository);
+        row.setSong1Title(song1 != null ? song1.getTitle() : "");
+        row.setSong2Title(song2 != null ? song2.getTitle() : "");
+        row.setSong1Uuid(song1 != null ? song1.getUuid() : "");
+        row.setSong2Uuid(song2 != null ? song2.getUuid() : "");
+        return row;
     }
 
     private void tryToSend(Language language, User user) {
@@ -121,7 +260,7 @@ public class MailSenderService {
         int suggestionStackSize = suggestionStack.size();
         if (suggestionStackSize > 0 && notificationByLanguage.isSuggestions()) {
             Date now = new Date();
-            if (suggestionStackSize > 49 || now.getTime() - notificationByLanguage.getSuggestionsDelay() > notificationByLanguage.getSuggestionsLastSentDate().getTime()) {
+            if (now.getTime() - notificationByLanguage.getSuggestionsDelay() > notificationByLanguage.getSuggestionsLastSentDate().getTime()) {
                 sendSuggestionsInThread(user, suggestionStack);
                 notificationByLanguage.setSuggestionsLastSentDate(now);
                 suggestionStack.clear();
@@ -132,7 +271,7 @@ public class MailSenderService {
         int newSongStackSize = newSongStack.size();
         if (newSongStackSize > 0 && notificationByLanguage.isNewSongs()) {
             Date now = new Date();
-            if (newSongStackSize > 49 || now.getTime() - notificationByLanguage.getNewSongsDelay() > notificationByLanguage.getNewSongsLastSentDate().getTime()) {
+            if (now.getTime() - notificationByLanguage.getNewSongsDelay() > notificationByLanguage.getNewSongsLastSentDate().getTime()) {
                 sendNewSongsInThread(user, newSongStack);
                 notificationByLanguage.setNewSongsLastSentDate(now);
                 newSongStack.clear();
@@ -155,6 +294,18 @@ public class MailSenderService {
         List<Song> songList = new ArrayList<>(songs.size());
         songList.addAll(songs);
         Thread thread = new Thread(() -> sendNewSongs(songList, user));
+        thread.start();
+    }
+
+    private void sendNewUsersInThread(List<User> users) {
+        List<User> userList = new ArrayList<>(users.size());
+        userList.addAll(users);
+        List<User> admins = userService.findAllAdmins();
+        Thread thread = new Thread(() -> {
+            for (User admin : admins) {
+                sendNewUsers(userList, admin);
+            }
+        });
         thread.start();
     }
 
@@ -199,6 +350,37 @@ public class MailSenderService {
         }
         subject += addLanguageToSubject(songs, user);
         sendGeneralEmail(user, songs, FreemarkerConfiguration.NEW_SONG, subject);
+    }
+
+    private void sendNewUsers(List<User> users, User admin) {
+        try {
+            if (!AppProperties.getInstance().isProduction()) {
+                return;
+            }
+            final String freemarkerName = FreemarkerConfiguration.NEW_USERS_PAGE + ".ftl";
+            freemarker.template.Configuration config = ConfigurationUtil.getConfiguration();
+            config.setDefaultEncoding("UTF-8");
+            MimeMessage message = sender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true);
+            helper.setTo(new InternetAddress(admin.getEmail()));
+            helper.setFrom(getNoReplyInternetAddress());
+            if (users.size() > 1) {
+                helper.setSubject("New users (" + users.size() + ")");
+            } else {
+                helper.setSubject("New user");
+            }
+
+            Template template = config.getTemplate(freemarkerName);
+
+            StringWriter writer = new StringWriter();
+            Map<String, Object> model = createPatternForUsers(users);
+            template.process(model, writer);
+
+            helper.getMimeMessage().setContent(writer.toString(), "text/html;charset=utf-8");
+            sender.send(message);
+        } catch (MessagingException | IOException | TemplateException e) {
+            e.printStackTrace();
+        }
     }
 
     private void sendGeneralEmail(User user, List<Song> songs, String ftlPage, String subject) {
@@ -281,9 +463,47 @@ public class MailSenderService {
 
     private Map<String, Object> createPatternForSongs(List<Song> songs) {
         Map<String, Object> data = new HashMap<>();
-        data.put("songs", songs);
+        List<NewSongRow> songRows = new ArrayList<>(songs.size());
+        for (Song song : songs) {
+            songRows.add(createNewSongRow(song));
+        }
+        data.put("songRows", songRows);
         data.put("baseUrl", AppProperties.getInstance().baseUrl());
         return data;
+    }
+
+    private Map<String, Object> createPatternForUsers(List<User> users) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("users", users);
+        data.put("baseUrl", AppProperties.getInstance().baseUrl());
+        return data;
+    }
+
+    private NewSongRow createNewSongRow(Song song) {
+        NewSongRow row = new NewSongRow();
+        Song songForEmail = getSongForEmail(song);
+        row.setSong(songForEmail);
+
+        SongWordValidationResult validationResult = songWordValidationService.validateWords(songForEmail);
+        int unreviewedWordCount = validationResult.getUnreviewedWords() == null ? 0 : validationResult.getUnreviewedWords().size();
+        int totalUniqueWordCount = validationResult.getWordsWithStatus() == null ? 0 : validationResult.getWordsWithStatus().size();
+
+        row.setUnreviewedWordCount(unreviewedWordCount);
+        row.setTotalUniqueWordCount(totalUniqueWordCount);
+        row.setHasUnreviewedWords(unreviewedWordCount > 0);
+        row.setUnreviewedWordRatio(unreviewedWordCount + "/" + totalUniqueWordCount);
+        return row;
+    }
+
+    private Song getSongForEmail(Song song) {
+        if (song == null) {
+            return null;
+        }
+        if (song.getUuid() == null) {
+            return song;
+        }
+        Song loadedSong = songService.findOneByUuid(song.getUuid());
+        return loadedSong != null ? loadedSong : song;
     }
 
     private Map<String, Object> createPattern(List<Suggestion> suggestions) {
@@ -377,9 +597,29 @@ public class MailSenderService {
         saveEmptySongNotification();
     }
 
+    public void sendEmailNewUsers(List<User> users) {
+        if (users == null || users.isEmpty()) {
+            return;
+        }
+        Date oneDayBefore = getOneDayBefore();
+        List<NotificationStatus> notifications = notificationStatusRepository.findAllByNotificationTypeAndDateAfter(NotificationType.NEW_USER, oneDayBefore);
+        if (notifications != null && !notifications.isEmpty()) {
+            return;
+        }
+        sendNewUsersInThread(users);
+        saveNewUserNotification();
+    }
+
     private void saveEmptySongNotification() {
         NotificationStatus notificationStatus = new NotificationStatus();
         notificationStatus.setNotificationType(NotificationType.SONG_EMPTY);
+        notificationStatus.setDate(new Date());
+        notificationStatusRepository.save(notificationStatus);
+    }
+
+    private void saveNewUserNotification() {
+        NotificationStatus notificationStatus = new NotificationStatus();
+        notificationStatus.setNotificationType(NotificationType.NEW_USER);
         notificationStatus.setDate(new Date());
         notificationStatusRepository.save(notificationStatus);
     }
