@@ -150,6 +150,11 @@ public class MonitorUtil {
 
     private void calculateExtendedMonitors() {
         List<Monitor> extendedMonitors = new ArrayList<>();
+        if (!AppProperties.getInstance().isWindowsOs()) {
+            // user32/Shcore are Windows DLLs; elsewhere screens are matched by JavaFX Screen only
+            this.extendedMonitors = extendedMonitors;
+            return;
+        }
         try {
             User32 user32 = User32.INSTANCE;
             MonitorEnumProc monitorEnumProc = MonitorUtil::monitorEnumProc;
@@ -501,6 +506,9 @@ public class MonitorUtil {
     }
 
     public static String getMonitorsJson() {
+        if (!AppProperties.getInstance().isWindowsOs()) {
+            return "[]"; // get_monitors.exe is Windows-only; callers fall back to JavaFX screens
+        }
         Date startDate = new Date();
         try {
             try {

@@ -29,6 +29,16 @@ application {
     applicationName = 'Projector'
 }
 
+// `run` puts JavaFX on the module path; the code reflects into JavaFX internals (packaged builds use the classpath).
+run {
+    jvmArgs += [
+            '--add-exports=javafx.graphics/com.sun.javafx.text=ALL-UNNAMED',
+            '--add-opens=javafx.graphics/com.sun.javafx.text=ALL-UNNAMED',
+            '--add-exports=javafx.graphics/com.sun.javafx.scene.text=ALL-UNNAMED',
+            '--add-opens=javafx.graphics/javafx.scene.text=ALL-UNNAMED',
+    ]
+}
+
 javafx {
     version = '19'
     modules = ['javafx.controls', 'javafx.fxml', 'javafx.swing', 'javafx.web']

@@ -12,11 +12,8 @@ import projector.config.Log4j2Config;
 import projector.repository.ormLite.DatabaseHelper;
 import projector.utils.AppProperties;
 
-import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -36,23 +33,6 @@ public class FirstSetupController {
     public Button copyDataButton;
     public Button startAsNewButton;
     private Listener listener;
-
-    private static String replaceDirectorySeparator(String s) {
-        return s.replace("/", "\\");
-    }
-
-    private static void logErrorStream(int result, Process process) throws IOException {
-        if (result != 0) {
-            // Handle the error appropriately
-            System.out.println("The copy command failed. Checking for errors...");
-            InputStream errorStream = process.getErrorStream();
-            BufferedReader reader = new BufferedReader(new InputStreamReader(errorStream));
-            String line;
-            while ((line = reader.readLine()) != null) {
-                LOG.info(line); // Print any error messages from the command
-            }
-        }
-    }
 
     public void onStartAsNew() {
         disableButtons();

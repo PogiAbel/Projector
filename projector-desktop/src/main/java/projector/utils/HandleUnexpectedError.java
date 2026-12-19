@@ -15,6 +15,8 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.ResourceBundle;
 
 import static java.lang.Thread.sleep;
@@ -139,8 +141,16 @@ public class HandleUnexpectedError {
                 new Thread(() -> {
                     try {
                         sleep(1000);
-                        String command = "cmd /c Projector.exe";
-                        Runtime.getRuntime().exec(command);
+                        if (AppProperties.getInstance().isWindowsOs()) {
+                            Runtime.getRuntime().exec("cmd /c Projector.exe");
+                        } else {
+                            // relaunch exactly how we were started (packaged launcher or plain java)
+                            ProcessHandle.Info info = ProcessHandle.current().info();
+                            List<String> command = new ArrayList<>();
+                            command.add(info.command().orElseThrow());
+                            command.addAll(List.of(info.arguments().orElse(new String[0])));
+                            new ProcessBuilder(command).inheritIO().start();
+                        }
                     } catch (Exception e) {
                         logError(e);
                     }

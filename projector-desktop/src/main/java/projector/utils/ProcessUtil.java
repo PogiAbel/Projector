@@ -4,16 +4,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
 public class ProcessUtil {
     private static final Logger LOG = LoggerFactory.getLogger(ProcessUtil.class);
-    private static final String PROCESS_NAME = "Projector.exe";
+    private static final boolean WINDOWS = System.getProperty("os.name", "").startsWith("Windows");
+    static final String PROCESS_NAME = WINDOWS ? "Projector.exe" : "Projector";
 
     public static boolean killOtherProcesses(boolean confirmBeforeKill) {
         try {
-            String targetFolder = System.getProperty("user.dir");
+            String targetFolder = getTargetFolder();
 
             // The packaged app is two Projector.exe processes: a launcher and this JVM.
             // The launcher is our parent. Killing it closes the Windows job and exits this launch.
@@ -40,7 +42,7 @@ public class ProcessUtil {
                     int response = JOptionPane.showConfirmDialog(
                             null,
                             "<html><body style='font-family: Arial; font-size: 12px;'>" +
-                                    "The application <b>Projector.exe</b> is already running in the current folder.<br>" +
+                                    "The application <b>" + PROCESS_NAME + "</b> is already running in the current folder.<br>" +
                                     "<b>Details:</b><br>" +
                                     "Path: <i>" + executablePath + "</i><br>" +
                                     "Process ID (PID): <i>" + pid + "</i><br><br>" +
@@ -70,7 +72,17 @@ public class ProcessUtil {
         if (executablePath == null || targetFolder == null) {
             return false;
         }
-        return executablePath.equalsIgnoreCase(targetFolder + "\\" + PROCESS_NAME);
+        return executablePath.equalsIgnoreCase(targetFolder + File.separator + PROCESS_NAME);
+    }
+
+    private static String getTargetFolder() {
+        if (WINDOWS) {
+            return System.getProperty("user.dir");
+        }
+        // jpackage on Linux/macOS is a single process started from any cwd, so look next to our own launcher.
+        return ProcessHandle.current().info().command()
+                .map(command -> new File(command).getParent())
+                .orElse(null);
     }
 
     static boolean isSameLaunch(String pid, long currentPid, long parentPid) {

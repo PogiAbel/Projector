@@ -17,6 +17,7 @@ import projector.api.ProjectorVersionApiBean;
 import projector.controller.MessageDialogController;
 import projector.controller.UpdateController;
 import projector.utils.AlertUtil;
+import projector.utils.AppProperties;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -41,7 +42,7 @@ public class Updater {
     @SuppressWarnings("FieldCanBeLocal")
     private final int projectorVersionNumber = 107;
     private final Settings settings = Settings.getInstance();
-    private final String updaterPath = "data\\updater.zip";
+    private final String updaterPath = "data/updater.zip";
 
     private Updater() {
     }
@@ -67,6 +68,9 @@ public class Updater {
     }
 
     public void checkForUpdate() {
+        if (!AppProperties.getInstance().isWindowsOs()) {
+            return; // the update package and updater.exe are Windows-only
+        }
         Thread thread = new Thread(() -> {
             try {
                 ProjectorVersionApiBean projectorVersionApiBean = new ProjectorVersionApiBean();
@@ -130,7 +134,7 @@ public class Updater {
                         });
                         return;
                     }
-                    FileOutputStream fos = new FileOutputStream("data\\update.zip");
+                    FileOutputStream fos = new FileOutputStream("data/update.zip");
                     fos.getChannel().transferFrom(rbc, 0, Long.MAX_VALUE);
                     fos.close();
                     if (downloadAndUnzipUpdater()) {
@@ -340,6 +344,9 @@ public class Updater {
     }
 
     public void updateExe2() {
+        if (!AppProperties.getInstance().isWindowsOs()) {
+            return; // the update package and updater.exe are Windows-only
+        }
         Thread thread = new Thread(() -> {
             try {
                 ProjectorVersionApiBean projectorVersionApiBean = new ProjectorVersionApiBean();

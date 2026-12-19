@@ -50,6 +50,7 @@ import projector.utils.CompareWindowTracker;
 import projector.utils.SongSaveDiagnostics;
 import projector.utils.monitors.MonitorUtil;
 
+import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.net.URL;
@@ -87,7 +88,9 @@ public class MainDesktop extends Application {
     private WindowController windowController;
 
     public static void main(String[] args) {
-        Log4j2Config.getInstance().initializeLog4j2OnMac();
+        //noinspection ResultOfMethodCallIgnored
+        new File(AppProperties.getInstance().getWorkDirectory()).mkdirs();
+        Log4j2Config.getInstance().initializeLog4j2InWorkDirectory();
         accessibilityAssistiveTechnologiesProblem();
         boolean uncleanShutdown = !AppState.getInstance().isClosed();
         SessionAutosave.getInstance().setRestorePending(uncleanShutdown);
@@ -142,7 +145,7 @@ public class MainDesktop extends Application {
             ApplicationUtil.getInstance().setPrimaryStage(primaryStage);
             if (ApplicationVersion.getInstance().getVersion() < 25 &&
                     ApplicationVersion.getInstance().isNotTesting() &&
-                    !AppProperties.getInstance().isMacOs()
+                    AppProperties.getInstance().isWindowsOs() // first setup imports data from an old Windows install
             ) {
                 openFirstSetupView(primaryStage);
             } else {

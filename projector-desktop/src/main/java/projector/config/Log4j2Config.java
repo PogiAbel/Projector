@@ -21,9 +21,9 @@ public class Log4j2Config {
         return instance;
     }
 
-    public void initializeLog4j2OnMac() {
+    public void initializeLog4j2InWorkDirectory() {
         AppProperties appProperties = AppProperties.getInstance();
-        if (!appProperties.isMacOs()) {
+        if (appProperties.isWindowsOs()) { // Windows logs next to the exe via log4j2.properties
             return;
         }
         ConfigurationBuilder<BuiltConfiguration> builder = ConfigurationBuilderFactory.newConfigurationBuilder();
