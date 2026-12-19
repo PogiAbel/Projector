@@ -11,7 +11,7 @@ jobs:
 
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
 
     steps:
     - uses: actions/checkout@v4
@@ -26,6 +26,10 @@ jobs:
       with:
         gradle-version: '7.5.1'
 
+    # Credentials.java on `linux` reads this gitignored file; keeps the build on the real server after merges.
+    - name: Point build at production server
+      run: echo "domain=www.songpraise.com" > projector-desktop/src/main/resources/credentials-local.properties
+
     - name: Build with Gradle Wrapper
       run: gradle jpackageImage
 
@@ -34,3 +38,14 @@ jobs:
       with:
         name: Package
         path: projector-desktop/build/jpackage
+
+    - name: Publish release
+      if: github.event_name == 'push'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        tar -czf Projector-linux.tar.gz -C projector-desktop/build/jpackage Projector
+        gh release create "linux-build-${{ github.run_number }}" Projector-linux.tar.gz \
+          --target "${{ github.sha }}" \
+          --title "Projector Linux build ${{ github.run_number }}" \
+          --notes "Built from ${{ github.sha }}"
