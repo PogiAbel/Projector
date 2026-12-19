@@ -1,0 +1,41 @@
+# Builds the prod (real-server) desktop app from the linux branch.
+# Install: ./install.sh  (uses paru / yay / makepkg)
+pkgname=projector-git
+pkgver=r0
+pkgrel=1
+pkgdesc="Projector - song and Bible projection (SongPraise)"
+arch=('x86_64')
+url="https://github.com/PogiAbel/Projector"
+license=('Apache-2.0')
+depends=('gtk3' 'libxtst' 'libxxf86vm' 'alsa-lib')
+makedepends=('git' 'jdk17-openjdk')
+provides=('projector')
+conflicts=('projector')
+options=('!strip' '!debug') # bundled jpackage runtime: leave its binaries alone
+_gradle=gradle-7.5.1 # the build plugins need Gradle 7; Arch ships newer
+source=("Projector::git+$url.git#branch=linux"
+        "https://services.gradle.org/distributions/$_gradle-bin.zip"
+        "projector.desktop")
+sha256sums=('SKIP'
+            'f6b8596b10cce501591e92f229816aa4046424f3b24d771751b06779d58c8ec4'
+            'SKIP')
+
+pkgver() {
+  cd Projector
+  printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+build() {
+  cd Projector
+  export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
+  export GRADLE_USER_HOME="$srcdir/gradle-home"
+  "$srcdir/$_gradle/bin/gradle" --no-daemon :projector-desktop:jpackageImage -Pprod
+}
+
+package() {
+  install -d "$pkgdir/opt" "$pkgdir/usr/bin"
+  cp -a Projector/projector-desktop/build/jpackage/Projector "$pkgdir/opt/projector"
+  ln -s /opt/projector/bin/Projector "$pkgdir/usr/bin/projector"
+  install -Dm644 Projector/projector-desktop/projector_icon.png "$pkgdir/usr/share/pixmaps/projector.png"
+  install -Dm644 projector.desktop "$pkgdir/usr/share/applications/projector.desktop"
+}

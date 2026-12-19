@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Projector
+Comment=Song and Bible projection
+Exec=projector
+Icon=projector
+Terminal=false
+Categories=AudioVideo;

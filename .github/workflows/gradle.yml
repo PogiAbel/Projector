@@ -1,0 +1,48 @@
+name: Build linux application
+
+on:
+  push:
+    branches: [ "linux" ]
+  pull_request:
+    branches: [ "linux" ]
+
+jobs:
+  build:
+
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up JDK 17
+      uses: actions/setup-java@v4
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+
+    - name: Setup Gradle 7
+      uses: gradle/actions/setup-gradle@v5
+      with:
+        gradle-version: '7.5.1'
+
+    # -Pprod: online builds always talk to the real server, never localhost.
+    - name: Build (prod)
+      run: gradle :projector-desktop:jpackageImage -Pprod
+
+    - name: Upload build artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: Package
+        path: projector-desktop/build/jpackage
+
+    - name: Publish release
+      if: github.event_name == 'push'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        tar -czf Projector-linux.tar.gz -C projector-desktop/build/jpackage Projector
+        gh release create "linux-build-${{ github.run_number }}" Projector-linux.tar.gz \
+          --target "${{ github.sha }}" \
+          --title "Projector Linux build ${{ github.run_number }}" \
+          --notes "Built from ${{ github.sha }}"

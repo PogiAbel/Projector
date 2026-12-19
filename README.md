@@ -1,5 +1,35 @@
 # Projector
 
+## Linux desktop app
+
+### Download
+
+Every push to the `linux` branch is built by GitHub Actions against the real (production) server and published as a release:
+**[latest Linux build](https://github.com/PogiAbel/Projector/releases/latest)**.
+
+```sh
+tar -xzf Projector-linux.tar.gz
+./Projector/bin/Projector
+```
+
+### Arch Linux (paru / yay)
+
+```sh
+git clone -b linux https://github.com/PogiAbel/Projector.git
+./Projector/packaging/arch/install.sh   # paru -Bi / yay -Bi / makepkg -si
+```
+
+This builds the `linux` branch from source as a prod build and installs it to `/opt/projector`
+(`projector` command and a menu entry). Rerun the script to update.
+
+### Building it yourself
+
+Needs JDK 17 and Gradle 7.5.1.
+
+- **Dev** (local server, `localhost:8081` or `projector-desktop/src/main/resources/credentials-local.properties`):
+  `gradle :projector-desktop:run`
+- **Prod** (real server): `gradle :projector-desktop:jpackageImage -Pprod` → `projector-desktop/build/jpackage/Projector`
+
 ## Auto-generated OpenAPI spec and Swagger Interactive API documentation
 
 The entire API is documented according to the OpenAPI specification.

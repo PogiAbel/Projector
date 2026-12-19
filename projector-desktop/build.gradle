@@ -29,6 +29,20 @@ application {
     applicationName = 'Projector'
 }
 
+// Prod build (`-Pprod`) bakes the real server into the jar; without it the dev credentials-local.properties / localhost is used.
+processResources {
+    def prod = project.hasProperty('prod')
+    inputs.property('prod', prod)
+    doLast {
+        def f = new File(destinationDir, 'credentials-local.properties')
+        if (prod) {
+            f.text = "domain=www.songpraise.com\n"
+        } else if (!file('src/main/resources/credentials-local.properties').exists()) {
+            f.delete() // drop a stale prod file left by an earlier -Pprod build
+        }
+    }
+}
+
 // `run` puts JavaFX on the module path; the code reflects into JavaFX internals (packaged builds use the classpath).
 run {
     jvmArgs += [
